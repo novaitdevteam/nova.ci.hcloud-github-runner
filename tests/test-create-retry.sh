@@ -36,6 +36,7 @@ case "$method $url" in
 			201)  write '{"server":{"id":42}}' ;;
 			412u) write '{"error":{"code":"resource_unavailable","message":"out of capacity"}}'; exit 22 ;;
 			412l) write '{"error":{"code":"resource_limit_exceeded","message":"limit"}}'; exit 22 ;;
+			412e) write ''; exit 22 ;;
 			*)    write '{"error":{"code":"invalid_input","message":"bad"}}'; exit 22 ;;
 		esac ;;
 	*api.hetzner.cloud/v1/servers/*) write '{"server":{"status":"running"}}' ;;
@@ -71,6 +72,7 @@ run_case() {
 	# WANT_TYPES (set on the call) asserts the posted server types too.
 	[[ -z "${WANT_TYPES:-}" || "$got_types" == "$WANT_TYPES" ]] || ok=no
 	if [[ "$want_exit" == 0 ]]; then [[ $status -eq 0 ]] || ok=no; else [[ $status -ne 0 ]] || ok=no; fi
+	if [[ "$name" == empty_body_fails_fast_and_says_so ]]; then grep -q 'Attempt 1/360: (empty response) for' "$dir/log" || ok=no; fi
 	if [[ "$name" == other_error_fails_fast ]]; then grep -q '"message":"bad"' "$dir/log" || ok=no; fi
 	if [[ "$ok" == yes ]]; then
 		echo "PASS $name"
@@ -108,5 +110,9 @@ run_case unmapped_type_has_no_fallback           "412u 412u 412u 201" "fsn1 nbg1
 
 # server_type goes into the type@location pairs; anything but [a-z0-9] must fail before any POST.
 run_case bad_server_type_fails_before_create      "201"               ""                    nonzero INPUT_SERVER_TYPE=cx33@x
+
+# A natural list with spaces must work, not fail the whole action.
+run_case spaces_in_location_fallback_are_ignored "412u 412u 201"     "fsn1 nbg1 hel1"      0 "INPUT_LOCATION_FALLBACK=fsn1, nbg1, hel1"
+run_case empty_body_fails_fast_and_says_so       "412e 201"          "fsn1"                nonzero
 
 exit "$FAILED"

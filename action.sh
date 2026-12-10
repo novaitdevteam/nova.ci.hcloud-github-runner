@@ -161,6 +161,7 @@ MY_LOCATION=${INPUT_LOCATION:-"nbg1"}
 # capacity). Comma-separated; empty disables the move. resource_limit_exceeded (the
 # account limit) never moves: no other location can help with that.
 MY_LOCATION_FALLBACK=${INPUT_LOCATION_FALLBACK-"fsn1,nbg1,hel1"}
+MY_LOCATION_FALLBACK=${MY_LOCATION_FALLBACK//[[:space:]]/} # "fsn1, nbg1" is a natural way to write it
 if [[ ! "$MY_LOCATION_FALLBACK" =~ ^[a-z0-9,]*$ ]]; then
 	exit_with_failure "'$MY_LOCATION_FALLBACK' is not a comma-separated list of locations!"
 fi
@@ -509,6 +510,7 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 		# Check if the error is related to resource unavailability
 		# Workaround for https://status.hetzner.com/incident/aa5ce33b-faa5-4fd0-9782-fde43cd270cf
 		MY_ERROR_CODE=$(jq -r '.error.code // "unknown"' < "servers.json" 2>/dev/null || echo unknown)
+		MY_ERROR_CODE=${MY_ERROR_CODE:-"(empty response)"}
 		echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE for $MY_SERVER_TYPE in $MY_LOCATION"
 		if [[ "$MY_ERROR_CODE" == "resource_unavailable" || "$MY_ERROR_CODE" == "resource_limit_exceeded" ]]; then
 			echo "Resource limitation detected."
