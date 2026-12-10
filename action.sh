@@ -277,7 +277,7 @@ if [[ "$MY_SERVER_TYPE_FALLBACK" == "auto" ]]; then
 	case "$MY_SERVER_TYPE" in
 		cx33) MY_SERVER_TYPE_FALLBACK=cpx32 ;;
 		cx43) MY_SERVER_TYPE_FALLBACK=cpx42 ;;
-		cx53) MY_SERVER_TYPE_FALLBACK=cpx52 ;;
+		cx53) MY_SERVER_TYPE_FALLBACK=cpx62 ;;
 		*)    MY_SERVER_TYPE_FALLBACK="" ;;
 	esac
 fi
@@ -517,7 +517,7 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 					MY_LOCATION="${MY_NEXT_PAIR#*@}"
 					if ! jq --arg loc "$MY_LOCATION" --arg type "$MY_SERVER_TYPE" '.location = $loc | .server_type = $type' \
 						< create-server.json > create-server-location.json; then
-						exit_with_failure "Failed to update the location in create-server.json!"
+						exit_with_failure "Failed to update the type and location in create-server.json!"
 					fi
 					mv create-server-location.json create-server.json
 				fi

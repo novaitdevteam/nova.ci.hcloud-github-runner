@@ -95,7 +95,7 @@ WANT_TYPES="cx33 cx33 cx33 cpx32" \
 run_case type_falls_back_after_every_location    "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
 WANT_TYPES="cx33 cx33 cx33 cpx32 cpx32 cpx32 cx33" \
 run_case type_rotation_wraps                     "412u 412u 412u 412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
-WANT_TYPES="cx53 cpx52" \
+WANT_TYPES="cx53 cpx62" \
 run_case pinned_location_still_changes_type      "412u 201"          "fsn1 fsn1"           0 INPUT_SERVER_TYPE=cx53 INPUT_NETWORK=123
 WANT_TYPES="cx43 cx43" \
 run_case limit_exceeded_keeps_type               "412l 201"          "fsn1 fsn1"           0 INPUT_SERVER_TYPE=cx43
