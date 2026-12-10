@@ -54,7 +54,7 @@ done
 
 
 # Retry wait time in secounds
-WAIT_SEC=10
+WAIT_SEC=${WAIT_SEC:-10}
 
 #
 # INPUT
@@ -156,6 +156,31 @@ fi
 # Set the location/region for the instance (default: nbg1)
 # If INPUT_LOCATION is set, use its value; otherwise, use "nbg1".
 MY_LOCATION=${INPUT_LOCATION:-"nbg1"}
+
+# Locations to move to when Hetzner answers resource_unavailable (the location is out of
+# capacity). Comma-separated; empty disables the move. resource_limit_exceeded (the
+# account limit) never moves: no other location can help with that.
+MY_LOCATION_FALLBACK=${INPUT_LOCATION_FALLBACK-"fsn1,nbg1,hel1"}
+if [[ ! "$MY_LOCATION_FALLBACK" =~ ^[a-z0-9,]*$ ]]; then
+	exit_with_failure "'$MY_LOCATION_FALLBACK' is not a comma-separated list of locations!"
+fi
+
+# The requested location first, then the fallbacks, without duplicates. Built once here,
+# so a move never changes the order the next move walks.
+MY_CANDIDATES=$(echo "$MY_LOCATION,$MY_LOCATION_FALLBACK" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
+
+# Print the location after $1 in the comma-separated list $2, wrapping round; the first
+# entry when $1 is not in the list.
+function next_location() {
+	local current="$1" list="$2" first="" take_next=false loc
+	IFS=',' read -r -a locs <<< "$list"
+	for loc in "${locs[@]}"; do
+		[[ -z "$first" ]] && first="$loc"
+		if [[ "$take_next" == true ]]; then echo "$loc"; return; fi
+		[[ "$loc" == "$current" ]] && take_next=true
+	done
+	echo "$first"
+}
 
 # Specify here which mode you want to use (default: create):
 # - create : Create a new runner
@@ -453,8 +478,23 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 	else
 		# Check if the error is related to resource unavailability
 		# Workaround for https://status.hetzner.com/incident/aa5ce33b-faa5-4fd0-9782-fde43cd270cf
-		if grep -q -E "resource_unavailable|resource_limit_exceeded" "servers.json"; then
+		MY_ERROR_CODE=$(jq -r '.error.code // "unknown"' < "servers.json" 2>/dev/null || echo unknown)
+		echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE in $MY_LOCATION"
+		if [[ "$MY_ERROR_CODE" == "resource_unavailable" || "$MY_ERROR_CODE" == "resource_limit_exceeded" ]]; then
 			echo "Resource limitation detected."
+			# A network, primary IP or volume is bound to its location, so only a bare server can move.
+			if [[ "$MY_ERROR_CODE" == "resource_unavailable" && "$MY_NETWORK" == "null" && "$MY_VOLUME" == "null" \
+				&& "$MY_PRIMARY_IPV4" == "null" && "$MY_PRIMARY_IPV6" == "null" ]]; then
+				MY_NEXT_LOCATION=$(next_location "$MY_LOCATION" "$MY_CANDIDATES")
+				if [[ "$MY_NEXT_LOCATION" != "$MY_LOCATION" ]]; then
+					echo "Location $MY_LOCATION is out of capacity, trying $MY_NEXT_LOCATION."
+					MY_LOCATION="$MY_NEXT_LOCATION"
+					if ! jq --arg loc "$MY_LOCATION" '.location = $loc' < create-server.json > create-server-location.json; then
+						exit_with_failure "Failed to update the location in create-server.json!"
+					fi
+					mv create-server-location.json create-server.json
+				fi
+			fi
 		# If error is not resource-related, don't retry
 		else
 			cat "servers.json"
