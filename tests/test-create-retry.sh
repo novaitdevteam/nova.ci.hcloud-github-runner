@@ -67,7 +67,7 @@ run_case() {
 	local ok=yes
 	[[ "$got_locs" == "$want_locs" ]] || ok=no
 	if [[ "$want_exit" == 0 ]]; then [[ $status -eq 0 ]] || ok=no; else [[ $status -ne 0 ]] || ok=no; fi
-	if [[ "$name" == other_error_fails_fast ]]; then grep -q invalid_input "$dir/log" || ok=no; fi
+	if [[ "$name" == other_error_fails_fast ]]; then grep -q '"message":"bad"' "$dir/log" || ok=no; fi
 	if [[ "$ok" == yes ]]; then
 		echo "PASS $name"
 	else
