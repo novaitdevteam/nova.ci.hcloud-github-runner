@@ -46,6 +46,11 @@ inputs:
       Name of Location to create Server in.
     required: false
     default: 'nbg1'
+  location_fallback:
+    description: >-
+      Comma-separated locations to move to when the requested one answers 'resource_unavailable' (out of capacity), walked in order and wrapping round within 'create_wait'. 'resource_limit_exceeded' (the account limit) never moves. No move when 'network', 'primary_ipv4', 'primary_ipv6' or 'volume' is set, since those are bound to their location. Empty disables it.
+    required: false
+    default: 'fsn1,nbg1,hel1'
   mode:
     description: >-
       Choose either 'create' to create a new GitHub Actions Runner or 'delete' to delete a previously created one.
@@ -156,6 +161,7 @@ runs:
         INPUT_HCLOUD_TOKEN: ${{ inputs.hcloud_token }}
         INPUT_IMAGE: ${{ inputs.image }}
         INPUT_LOCATION: ${{ inputs.location }}
+        INPUT_LOCATION_FALLBACK: ${{ inputs.location_fallback }}
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_NAME: ${{ inputs.name }}
         INPUT_NETWORK: ${{ inputs.network }}

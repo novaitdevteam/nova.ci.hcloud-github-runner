@@ -14,4 +14,6 @@ jobs:
       - name: 🛎️ Checkout
         uses: actions/checkout@v7
       - name: 🌡️ Test
-        run: shellcheck *.sh
+        run: shellcheck *.sh tests/*.sh
+      - name: 🔁 Create-retry scenarios
+        run: bash tests/test-create-retry.sh
