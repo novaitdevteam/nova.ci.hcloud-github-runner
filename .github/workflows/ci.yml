@@ -19,6 +19,6 @@ jobs:
         with:
           persist-credentials: false
       - name: 🌡️ Test
-        run: shellcheck *.sh tests/*.sh
+        run: shellcheck ./*.sh tests/*.sh
       - name: 🔁 Create-retry scenarios
         run: bash tests/test-create-retry.sh
