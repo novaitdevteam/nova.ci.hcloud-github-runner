@@ -268,6 +268,9 @@ MY_HETZNER_SERVER_ID=${INPUT_SERVER_ID}
 # Set the server type/instance type (default: cx23)
 # If INPUT_SERVER_TYPE is set, use its value; otherwise, use "cx23".
 MY_SERVER_TYPE=${INPUT_SERVER_TYPE:-"cx23"}
+if [[ ! "$MY_SERVER_TYPE" =~ ^[a-z0-9]+$ ]]; then
+	exit_with_failure "'$MY_SERVER_TYPE' is not a server type!"
+fi
 
 # The type to create instead when MY_SERVER_TYPE is out of capacity in every candidate
 # location (the whole cx line was, on 2026-12-10). "auto" maps the cx line to the cpx

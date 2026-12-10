@@ -106,4 +106,7 @@ run_case explicit_type_fallback                  "412u 412u 412u 201" "fsn1 nbg1
 WANT_TYPES="cx23 cx23 cx23 cx23" \
 run_case unmapped_type_has_no_fallback           "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0
 
+# server_type goes into the type@location pairs; anything but [a-z0-9] must fail before any POST.
+run_case bad_server_type_fails_before_create      "201"               ""                    nonzero INPUT_SERVER_TYPE=cx33@x
+
 exit "$FAILED"
