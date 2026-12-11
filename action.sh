@@ -183,6 +183,25 @@ function next_location() {
 	echo "$first"
 }
 
+# Hetzner can accept the POST and fail its create_server action afterwards (no capacity
+# after all: cx33 in nbg1, 2026-12-11). The server then vanishes, and waiting for it to
+# run only burns MY_SERVER_WAIT. Print the action's error code; nothing on success, when
+# the answer names no action, or when the action is still running after MY_SERVER_WAIT
+# polls (the server wait below then decides).
+function create_action_error() {
+	local id status i
+	id=$(jq -r '.action.id // empty' < servers.json 2>/dev/null)
+	[[ -n "$id" ]] || return 0
+	for ((i = 0; i < MY_SERVER_WAIT; i++)); do
+		curl -s -o action.json -H "Authorization: Bearer ${MY_HETZNER_TOKEN}" \
+			"https://api.hetzner.cloud/v1/actions/$id" || true
+		status=$(jq -r '.action.status // empty' < action.json 2>/dev/null)
+		if [[ "$status" == success ]]; then return 0; fi
+		if [[ "$status" == error ]]; then jq -r '.action.error.code // "unknown"' < action.json; return 0; fi
+		sleep "$WAIT_SEC"
+	done
+}
+
 # Specify here which mode you want to use (default: create):
 # - create : Create a new runner
 # - delete : Delete the previously created runner
@@ -504,34 +523,38 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 	-H "Authorization: Bearer ${MY_HETZNER_TOKEN}" \
 	-d @create-server.json \
 	"https://api.hetzner.cloud/v1/servers"; then
-		echo "Server created successfully."
-		break
+		MY_ERROR_CODE=$(create_action_error)
+		if [[ -z "$MY_ERROR_CODE" ]]; then
+			echo "Server created successfully."
+			break
+		fi
+		echo "Hetzner accepted the server, then its create_server action failed: $(jq -c '.action.error' < action.json)"
 	else
-		# Check if the error is related to resource unavailability
 		# Workaround for https://status.hetzner.com/incident/aa5ce33b-faa5-4fd0-9782-fde43cd270cf
 		MY_ERROR_CODE=$(jq -r '.error.code // "unknown"' < "servers.json" 2>/dev/null || echo unknown)
 		MY_ERROR_CODE=${MY_ERROR_CODE:-"(empty response)"}
-		echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE for $MY_SERVER_TYPE in $MY_LOCATION"
-		if [[ "$MY_ERROR_CODE" == "resource_unavailable" || "$MY_ERROR_CODE" == "resource_limit_exceeded" ]]; then
-			echo "Resource limitation detected."
-			if [[ "$MY_ERROR_CODE" == "resource_unavailable" ]]; then
-				MY_NEXT_PAIR=$(next_location "$MY_SERVER_TYPE@$MY_LOCATION" "$MY_PAIRS")
-				if [[ "$MY_NEXT_PAIR" != "$MY_SERVER_TYPE@$MY_LOCATION" ]]; then
-					echo "$MY_SERVER_TYPE in $MY_LOCATION is out of capacity, trying ${MY_NEXT_PAIR%@*} in ${MY_NEXT_PAIR#*@}."
-					MY_SERVER_TYPE="${MY_NEXT_PAIR%@*}"
-					MY_LOCATION="${MY_NEXT_PAIR#*@}"
-					if ! jq --arg loc "$MY_LOCATION" --arg type "$MY_SERVER_TYPE" '.location = $loc | .server_type = $type' \
-						< create-server.json > create-server-location.json; then
-						exit_with_failure "Failed to update the type and location in create-server.json!"
-					fi
-					mv create-server-location.json create-server.json
+	fi
+	# Check if the error is related to resource unavailability
+	echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE for $MY_SERVER_TYPE in $MY_LOCATION"
+	if [[ "$MY_ERROR_CODE" == "resource_unavailable" || "$MY_ERROR_CODE" == "resource_limit_exceeded" ]]; then
+		echo "Resource limitation detected."
+		if [[ "$MY_ERROR_CODE" == "resource_unavailable" ]]; then
+			MY_NEXT_PAIR=$(next_location "$MY_SERVER_TYPE@$MY_LOCATION" "$MY_PAIRS")
+			if [[ "$MY_NEXT_PAIR" != "$MY_SERVER_TYPE@$MY_LOCATION" ]]; then
+				echo "$MY_SERVER_TYPE in $MY_LOCATION is out of capacity, trying ${MY_NEXT_PAIR%@*} in ${MY_NEXT_PAIR#*@}."
+				MY_SERVER_TYPE="${MY_NEXT_PAIR%@*}"
+				MY_LOCATION="${MY_NEXT_PAIR#*@}"
+				if ! jq --arg loc "$MY_LOCATION" --arg type "$MY_SERVER_TYPE" '.location = $loc | .server_type = $type' \
+					< create-server.json > create-server-location.json; then
+					exit_with_failure "Failed to update the type and location in create-server.json!"
 				fi
+				mv create-server-location.json create-server.json
 			fi
-		# If error is not resource-related, don't retry
-		else
-			cat "servers.json"
-			exit_with_failure "Failed to create Server in Hetzner Cloud!"
 		fi
+	# If error is not resource-related, don't retry
+	else
+		cat "servers.json"
+		exit_with_failure "Failed to create Server in Hetzner Cloud!"
 	fi
 
 	RETRY_COUNT=$((RETRY_COUNT + 1)) # Increment retry counter

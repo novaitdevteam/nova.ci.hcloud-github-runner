@@ -33,12 +33,23 @@ case "$method $url" in
 		jq -r '.server_type' < "$data" >> "$STUB_DIR/types"
 		next=$(head -n 1 "$STUB_DIR/queue"); tail -n +2 "$STUB_DIR/queue" > "$STUB_DIR/queue.tmp"; mv "$STUB_DIR/queue.tmp" "$STUB_DIR/queue"
 		case "$next" in
-			201)  write '{"server":{"id":42}}' ;;
+			# 201 answers carry the create_server action; $STUB_DIR/action holds what each
+			# GET of it returns, one status per line, the last one repeating.
+			201)  write '{"server":{"id":42},"action":{"id":9}}'; echo success > "$STUB_DIR/action" ;;
+			201u) write '{"server":{"id":42},"action":{"id":9}}'; echo "error resource_unavailable" > "$STUB_DIR/action" ;;
+			201x) write '{"server":{"id":42},"action":{"id":9}}'; echo "error server_error" > "$STUB_DIR/action" ;;
+			201s) write '{"server":{"id":42},"action":{"id":9}}'; printf 'running\nsuccess\n' > "$STUB_DIR/action" ;;
 			412u) write '{"error":{"code":"resource_unavailable","message":"out of capacity"}}'; exit 22 ;;
 			412l) write '{"error":{"code":"resource_limit_exceeded","message":"limit"}}'; exit 22 ;;
 			412e) write ''; exit 22 ;;
 			*)    write '{"error":{"code":"invalid_input","message":"bad"}}'; exit 22 ;;
 		esac ;;
+	*api.hetzner.cloud/v1/actions/9)
+		echo get >> "$STUB_DIR/action_gets"
+		read -r st code < "$STUB_DIR/action"
+		[[ $(wc -l < "$STUB_DIR/action") -gt 1 ]] && { tail -n +2 "$STUB_DIR/action" > "$STUB_DIR/a.tmp"; mv "$STUB_DIR/a.tmp" "$STUB_DIR/action"; }
+		if [[ "$st" == error ]]; then write "{\"action\":{\"status\":\"error\",\"error\":{\"code\":\"$code\",\"message\":\"m\"}}}"
+		else write "{\"action\":{\"status\":\"$st\",\"error\":null}}"; fi ;;
 	*api.hetzner.cloud/v1/servers/*) write '{"server":{"status":"running"}}' ;;
 	*/actions/runners) write "{\"runners\":[{\"name\":\"$INPUT_NAME\",\"id\":7}]}" ;;
 	*) write '{}' ;;
@@ -73,6 +84,10 @@ run_case() {
 	[[ -z "${WANT_TYPES:-}" || "$got_types" == "$WANT_TYPES" ]] || ok=no
 	if [[ "$want_exit" == 0 ]]; then [[ $status -eq 0 ]] || ok=no; else [[ $status -ne 0 ]] || ok=no; fi
 	if [[ "$name" == empty_body_fails_fast_and_says_so ]]; then grep -q 'Attempt 1/360: (empty response) for' "$dir/log" || ok=no; fi
+	# running, then success: the action is polled twice, and nothing is posted again.
+	if [[ "$name" == create_action_running_is_waited_for ]]; then [[ $(wc -l < "$dir/action_gets" 2>/dev/null) -eq 2 ]] || ok=no; fi
+	if [[ "$name" == create_action_other_error_fails_fast ]]; then grep -q 'server_error' "$dir/log" || ok=no; fi
+	if [[ "$name" == create_action_other_error_fails_fast ]]; then grep -q 'Server is running' "$dir/log" && ok=no; fi
 	if [[ "$name" == other_error_fails_fast ]]; then grep -q '"message":"bad"' "$dir/log" || ok=no; fi
 	if [[ "$ok" == yes ]]; then
 		echo "PASS $name"
@@ -114,5 +129,14 @@ run_case bad_server_type_fails_before_create      "201"               ""        
 # A natural list with spaces must work, not fail the whole action.
 run_case spaces_in_location_fallback_are_ignored "412u 412u 201"     "fsn1 nbg1 hel1"      0 "INPUT_LOCATION_FALLBACK=fsn1, nbg1, hel1"
 run_case empty_body_fails_fast_and_says_so       "412e 201"          "fsn1"                nonzero
+
+# Hetzner can accept the POST and fail the create_server action ~20 s later (2026-12-11:
+# cx33 in nbg1). The server vanishes, so that pair counts as unavailable: next pair.
+WANT_TYPES="cx33 cx33" \
+run_case create_action_unavailable_rotates       "201u 201"          "fsn1 nbg1"           0 INPUT_SERVER_TYPE=cx33
+WANT_TYPES="cx33 cx33 cx33 cpx32" \
+run_case create_action_failures_reach_type_fallback "412u 201u 201u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
+run_case create_action_running_is_waited_for     "201s"              "fsn1"                0
+run_case create_action_other_error_fails_fast    "201x 201"          "fsn1"                nonzero
 
 exit "$FAILED"

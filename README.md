@@ -157,7 +157,7 @@ jobs:
 | `hcloud_token`      | ✓ (always) | Hetzner Cloud API token with 'Read & Write' permissions assigned. |  |
 | `image`             |   | Name or ID (integer) of the Image the Server is created from. | `ubuntu-24.04` (Ubuntu 24.04) |
 | `location`          |   | Name of Location to create Server in. | `nbg1` (Nürnberg 1) |
-| `location_fallback` |   | Comma-separated locations (spaces ignored) to move to when the requested one answers `resource_unavailable` (out of capacity), in order, wrapping round within `create_wait`. `resource_limit_exceeded` (account limit) never moves; no move when `network`, `primary_ipv4`, `primary_ipv6` or `volume` is set. Empty disables it. | `fsn1,nbg1,hel1` |
+| `location_fallback` |   | Comma-separated locations (spaces ignored) to move to when the requested one answers `resource_unavailable` (out of capacity) — either to the create request, or ~20 s later as the failed `create_server` action of a server Hetzner first accepted — in order, wrapping round within `create_wait`. `resource_limit_exceeded` (account limit) never moves; no move when `network`, `primary_ipv4`, `primary_ipv6` or `volume` is set. Empty disables it. | `fsn1,nbg1,hel1` |
 | `mode`              | ✓ (always) | Choose either `create` to create a new GitHub Actions Runner or `delete` to delete a previously created one. |  |
 | `name`              | ✓ (mode `delete`, optional for mode `create`) | The name for the server and label for the GitHub Actions Runner (must be unique within the project and conform to hostname rules: `^[a-zA-Z0-9_-]{1,64}`). | `gh-runner-[RANDOM-INT]` |
 | `network`           |   | Network ID (integer) which should be attached to the Server private network interface at the creation time. | `null` |
