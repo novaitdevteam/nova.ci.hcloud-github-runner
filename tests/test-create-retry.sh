@@ -38,6 +38,7 @@ case "$method $url" in
 			201)  write '{"server":{"id":42},"action":{"id":9}}'; echo success > "$STUB_DIR/action" ;;
 			201u) write '{"server":{"id":42},"action":{"id":9}}'; echo "error resource_unavailable" > "$STUB_DIR/action" ;;
 			201x) write '{"server":{"id":42},"action":{"id":9}}'; echo "error server_error" > "$STUB_DIR/action" ;;
+			201r) write '{"server":{"id":42},"action":{"id":9}}'; echo running > "$STUB_DIR/action" ;;
 			201s) write '{"server":{"id":42},"action":{"id":9}}'; printf 'running\nsuccess\n' > "$STUB_DIR/action" ;;
 			412u) write '{"error":{"code":"resource_unavailable","message":"out of capacity"}}'; exit 22 ;;
 			412l) write '{"error":{"code":"resource_limit_exceeded","message":"limit"}}'; exit 22 ;;
@@ -88,6 +89,12 @@ run_case() {
 	# A failed create_server is deleted before the next pair reuses the name.
 	if [[ "$name" == create_action_unavailable_rotates ]]; then [[ $(wc -l < "$dir/deletes" 2>/dev/null) -eq 1 ]] || ok=no; fi
 	if [[ "$name" == create_action_running_is_waited_for ]]; then [[ -s "$dir/deletes" ]] && ok=no; fi
+	# An action still running after server_wait polls fails then: no second 5-min server wait.
+	if [[ "$name" == create_action_stuck_fails_after_one_wait ]]; then
+		[[ $(wc -l < "$dir/action_gets" 2>/dev/null) -eq 3 ]] || ok=no
+		grep -q 'Server is not running yet' "$dir/log" && ok=no
+		[[ $(wc -l < "$dir/deletes" 2>/dev/null) -eq 1 ]] || ok=no
+	fi
 	# running, then success: the action is polled twice, and nothing is posted again.
 	if [[ "$name" == create_action_running_is_waited_for ]]; then [[ $(wc -l < "$dir/action_gets" 2>/dev/null) -eq 2 ]] || ok=no; fi
 	if [[ "$name" == create_action_other_error_fails_fast ]]; then grep -q 'server_error' "$dir/log" || ok=no; fi
@@ -142,5 +149,6 @@ WANT_TYPES="cx33 cx33 cx33 cpx32" \
 run_case create_action_failures_reach_type_fallback "412u 201u 201u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
 run_case create_action_running_is_waited_for     "201s"              "fsn1"                0
 run_case create_action_other_error_fails_fast    "201x 201"          "fsn1"                nonzero
+run_case create_action_stuck_fails_after_one_wait "201r 201"       "fsn1"                nonzero INPUT_SERVER_WAIT=3
 
 exit "$FAILED"
