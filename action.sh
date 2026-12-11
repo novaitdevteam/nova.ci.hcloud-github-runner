@@ -161,6 +161,7 @@ MY_LOCATION=${INPUT_LOCATION:-"nbg1"}
 # capacity). Comma-separated; empty disables the move. resource_limit_exceeded (the
 # account limit) never moves: no other location can help with that.
 MY_LOCATION_FALLBACK=${INPUT_LOCATION_FALLBACK-"fsn1,nbg1,hel1"}
+MY_LOCATION_FALLBACK=${MY_LOCATION_FALLBACK//[[:space:]]/} # "fsn1, nbg1" is a natural way to write it
 if [[ ! "$MY_LOCATION_FALLBACK" =~ ^[a-z0-9,]*$ ]]; then
 	exit_with_failure "'$MY_LOCATION_FALLBACK' is not a comma-separated list of locations!"
 fi
@@ -169,7 +170,7 @@ fi
 # so a move never changes the order the next move walks.
 MY_CANDIDATES=$(echo "$MY_LOCATION,$MY_LOCATION_FALLBACK" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
 
-# Print the location after $1 in the comma-separated list $2, wrapping round; the first
+# Print the entry after $1 in the comma-separated list $2, wrapping round; the first
 # entry when $1 is not in the list.
 function next_location() {
 	local current="$1" list="$2" first="" take_next=false loc
@@ -268,6 +269,25 @@ MY_HETZNER_SERVER_ID=${INPUT_SERVER_ID}
 # Set the server type/instance type (default: cx23)
 # If INPUT_SERVER_TYPE is set, use its value; otherwise, use "cx23".
 MY_SERVER_TYPE=${INPUT_SERVER_TYPE:-"cx23"}
+if [[ ! "$MY_SERVER_TYPE" =~ ^[a-z0-9]+$ ]]; then
+	exit_with_failure "'$MY_SERVER_TYPE' is not a server type!"
+fi
+
+# The type to create instead when MY_SERVER_TYPE is out of capacity in every candidate
+# location (the whole cx line was, on 2026-12-10). "auto" maps the cx line to the cpx
+# twin with the same cores and memory; empty disables.
+MY_SERVER_TYPE_FALLBACK=${INPUT_SERVER_TYPE_FALLBACK-"auto"}
+if [[ "$MY_SERVER_TYPE_FALLBACK" == "auto" ]]; then
+	case "$MY_SERVER_TYPE" in
+		cx33) MY_SERVER_TYPE_FALLBACK=cpx32 ;;
+		cx43) MY_SERVER_TYPE_FALLBACK=cpx42 ;;
+		cx53) MY_SERVER_TYPE_FALLBACK=cpx62 ;;
+		*)    MY_SERVER_TYPE_FALLBACK="" ;;
+	esac
+fi
+if [[ ! "$MY_SERVER_TYPE_FALLBACK" =~ ^[a-z0-9]*$ ]]; then
+	exit_with_failure "'$MY_SERVER_TYPE_FALLBACK' is not a server type!"
+fi
 
 # Set maximal retries * WAIT_SEC (10 sec) for Hetzner Cloud Server (default: 30 [5 min])
 # If INPUT_SERVER_WAIT is set, use its value; otherwise, use "30".
@@ -462,6 +482,17 @@ fi
 # Send a POST request to the Hetzner Cloud API to create a server.
 # https://docs.hetzner.cloud/#servers-create-a-server
 MAX_RETRIES=$MY_CREATE_WAIT
+# Every type@location pair to try on resource_unavailable, in order: the requested type in
+# each candidate location, then the fallback type in each. A network, primary IP or volume
+# is bound to its location, so then only the type can change.
+MY_PAIR_LOCATIONS="$MY_CANDIDATES"
+if [[ "$MY_NETWORK" != "null" || "$MY_VOLUME" != "null" || "$MY_PRIMARY_IPV4" != "null" || "$MY_PRIMARY_IPV6" != "null" ]]; then
+	MY_PAIR_LOCATIONS="$MY_LOCATION"
+fi
+MY_PAIRS=$(for type in "$MY_SERVER_TYPE" "$MY_SERVER_TYPE_FALLBACK"; do
+	[[ -n "$type" ]] && tr ',' '\n' <<< "$MY_PAIR_LOCATIONS" | sed "s/^/$type@/"
+done | awk '!seen[$0]++' | paste -sd, -)
+
 RETRY_COUNT=0
 while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 	echo "Create Server..."
@@ -479,18 +510,19 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 		# Check if the error is related to resource unavailability
 		# Workaround for https://status.hetzner.com/incident/aa5ce33b-faa5-4fd0-9782-fde43cd270cf
 		MY_ERROR_CODE=$(jq -r '.error.code // "unknown"' < "servers.json" 2>/dev/null || echo unknown)
-		echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE in $MY_LOCATION"
+		MY_ERROR_CODE=${MY_ERROR_CODE:-"(empty response)"}
+		echo "Attempt $((RETRY_COUNT + 1))/$MAX_RETRIES: $MY_ERROR_CODE for $MY_SERVER_TYPE in $MY_LOCATION"
 		if [[ "$MY_ERROR_CODE" == "resource_unavailable" || "$MY_ERROR_CODE" == "resource_limit_exceeded" ]]; then
 			echo "Resource limitation detected."
-			# A network, primary IP or volume is bound to its location, so only a bare server can move.
-			if [[ "$MY_ERROR_CODE" == "resource_unavailable" && "$MY_NETWORK" == "null" && "$MY_VOLUME" == "null" \
-				&& "$MY_PRIMARY_IPV4" == "null" && "$MY_PRIMARY_IPV6" == "null" ]]; then
-				MY_NEXT_LOCATION=$(next_location "$MY_LOCATION" "$MY_CANDIDATES")
-				if [[ "$MY_NEXT_LOCATION" != "$MY_LOCATION" ]]; then
-					echo "Location $MY_LOCATION is out of capacity, trying $MY_NEXT_LOCATION."
-					MY_LOCATION="$MY_NEXT_LOCATION"
-					if ! jq --arg loc "$MY_LOCATION" '.location = $loc' < create-server.json > create-server-location.json; then
-						exit_with_failure "Failed to update the location in create-server.json!"
+			if [[ "$MY_ERROR_CODE" == "resource_unavailable" ]]; then
+				MY_NEXT_PAIR=$(next_location "$MY_SERVER_TYPE@$MY_LOCATION" "$MY_PAIRS")
+				if [[ "$MY_NEXT_PAIR" != "$MY_SERVER_TYPE@$MY_LOCATION" ]]; then
+					echo "$MY_SERVER_TYPE in $MY_LOCATION is out of capacity, trying ${MY_NEXT_PAIR%@*} in ${MY_NEXT_PAIR#*@}."
+					MY_SERVER_TYPE="${MY_NEXT_PAIR%@*}"
+					MY_LOCATION="${MY_NEXT_PAIR#*@}"
+					if ! jq --arg loc "$MY_LOCATION" --arg type "$MY_SERVER_TYPE" '.location = $loc | .server_type = $type' \
+						< create-server.json > create-server-location.json; then
+						exit_with_failure "Failed to update the type and location in create-server.json!"
 					fi
 					mv create-server-location.json create-server.json
 				fi

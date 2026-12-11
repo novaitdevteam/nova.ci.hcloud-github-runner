@@ -30,11 +30,13 @@ case "$method $url" in
 	*registration-token) write '{"token":"stub"}' ;;
 	"POST https://api.hetzner.cloud/v1/servers")
 		jq -r '.location' < "$data" >> "$STUB_DIR/locations"
+		jq -r '.server_type' < "$data" >> "$STUB_DIR/types"
 		next=$(head -n 1 "$STUB_DIR/queue"); tail -n +2 "$STUB_DIR/queue" > "$STUB_DIR/queue.tmp"; mv "$STUB_DIR/queue.tmp" "$STUB_DIR/queue"
 		case "$next" in
 			201)  write '{"server":{"id":42}}' ;;
 			412u) write '{"error":{"code":"resource_unavailable","message":"out of capacity"}}'; exit 22 ;;
 			412l) write '{"error":{"code":"resource_limit_exceeded","message":"limit"}}'; exit 22 ;;
+			412e) write ''; exit 22 ;;
 			*)    write '{"error":{"code":"invalid_input","message":"bad"}}'; exit 22 ;;
 		esac ;;
 	*api.hetzner.cloud/v1/servers/*) write '{"server":{"status":"running"}}' ;;
@@ -52,7 +54,7 @@ run_case() {
 	make_stub "$dir"
 	cp "$REPO_DIR"/action.sh "$REPO_DIR"/cloud-init.template.yml "$REPO_DIR"/create-server.template.json "$REPO_DIR"/install.sh "$dir/"
 	tr ' ' '\n' <<< "$queue" > "$dir/queue"
-	: > "$dir/locations"
+	: > "$dir/locations"; : > "$dir/types"
 	local status
 	(
 		cd "$dir" || exit 99
@@ -66,12 +68,16 @@ run_case() {
 	local got_locs; got_locs="$(tr '\n' ' ' < "$dir/locations" | sed 's/ $//')"
 	local ok=yes
 	[[ "$got_locs" == "$want_locs" ]] || ok=no
+	local got_types; got_types="$(tr '\n' ' ' < "$dir/types" | sed 's/ $//')"
+	# WANT_TYPES (set on the call) asserts the posted server types too.
+	[[ -z "${WANT_TYPES:-}" || "$got_types" == "$WANT_TYPES" ]] || ok=no
 	if [[ "$want_exit" == 0 ]]; then [[ $status -eq 0 ]] || ok=no; else [[ $status -ne 0 ]] || ok=no; fi
+	if [[ "$name" == empty_body_fails_fast_and_says_so ]]; then grep -q 'Attempt 1/360: (empty response) for' "$dir/log" || ok=no; fi
 	if [[ "$name" == other_error_fails_fast ]]; then grep -q '"message":"bad"' "$dir/log" || ok=no; fi
 	if [[ "$ok" == yes ]]; then
 		echo "PASS $name"
 	else
-		echo "FAIL $name: locations [$got_locs] want [$want_locs], exit $status want $want_exit"
+		echo "FAIL $name: locations [$got_locs] want [$want_locs], types [$got_types] want [${WANT_TYPES:-any}], exit $status want $want_exit"
 		sed 's/^/    | /' "$dir/log" | tail -15
 		FAILED=1
 	fi
@@ -85,5 +91,28 @@ run_case volume_pins_location                    "412u 201"          "fsn1 fsn1"
 run_case rotation_wraps_and_respects_create_wait "412u 412u 412u 412u 412u" "fsn1 nbg1 hel1 fsn1" nonzero INPUT_CREATE_WAIT=4
 run_case other_error_fails_fast                  "422 201"           "fsn1"                nonzero
 run_case fallback_disabled                       "412u 201"          "fsn1 fsn1"           0 INPUT_LOCATION_FALLBACK=
+
+# The cx line can run out in every location at once (2026-12-10): then the cpx twin.
+WANT_TYPES="cx33 cx33 cx33 cpx32" \
+run_case type_falls_back_after_every_location    "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
+WANT_TYPES="cx33 cx33 cx33 cpx32 cpx32 cpx32 cx33" \
+run_case type_rotation_wraps                     "412u 412u 412u 412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33
+WANT_TYPES="cx53 cpx62" \
+run_case pinned_location_still_changes_type      "412u 201"          "fsn1 fsn1"           0 INPUT_SERVER_TYPE=cx53 INPUT_NETWORK=123
+WANT_TYPES="cx43 cx43" \
+run_case limit_exceeded_keeps_type               "412l 201"          "fsn1 fsn1"           0 INPUT_SERVER_TYPE=cx43
+WANT_TYPES="cx33 cx33 cx33 cx33" \
+run_case type_fallback_disabled                  "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33 INPUT_SERVER_TYPE_FALLBACK=
+WANT_TYPES="cx33 cx33 cx33 ccx23" \
+run_case explicit_type_fallback                  "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0 INPUT_SERVER_TYPE=cx33 INPUT_SERVER_TYPE_FALLBACK=ccx23
+WANT_TYPES="cx23 cx23 cx23 cx23" \
+run_case unmapped_type_has_no_fallback           "412u 412u 412u 201" "fsn1 nbg1 hel1 fsn1" 0
+
+# server_type goes into the type@location pairs; anything but [a-z0-9] must fail before any POST.
+run_case bad_server_type_fails_before_create      "201"               ""                    nonzero INPUT_SERVER_TYPE=cx33@x
+
+# A natural list with spaces must work, not fail the whole action.
+run_case spaces_in_location_fallback_are_ignored "412u 412u 201"     "fsn1 nbg1 hel1"      0 "INPUT_LOCATION_FALLBACK=fsn1, nbg1, hel1"
+run_case empty_body_fails_fast_and_says_so       "412e 201"          "fsn1"                nonzero
 
 exit "$FAILED"

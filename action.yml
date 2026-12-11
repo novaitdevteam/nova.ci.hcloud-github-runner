@@ -48,7 +48,7 @@ inputs:
     default: 'nbg1'
   location_fallback:
     description: >-
-      Comma-separated locations to move to when the requested one answers 'resource_unavailable' (out of capacity), walked in order and wrapping round within 'create_wait'. 'resource_limit_exceeded' (the account limit) never moves. No move when 'network', 'primary_ipv4', 'primary_ipv6' or 'volume' is set, since those are bound to their location. Empty disables it.
+      Comma-separated locations (spaces ignored) to move to when the requested one answers 'resource_unavailable' (out of capacity), walked in order and wrapping round within 'create_wait'. 'resource_limit_exceeded' (the account limit) never moves. No move when 'network', 'primary_ipv4', 'primary_ipv6' or 'volume' is set, since those are bound to their location. Empty disables it.
     required: false
     default: 'fsn1,nbg1,hel1'
   mode:
@@ -107,6 +107,11 @@ inputs:
       Name of the Server type this Server should be created with.
     required: false
     default: 'cx23'
+  server_type_fallback:
+    description: >-
+      Server type to create instead when 'server_type' answers 'resource_unavailable' in every 'location_fallback' location; the rotation then walks the same locations with this type and wraps back. 'auto' maps cx33/cx43/cx53 to cpx32/cpx42/cpx62 (same cores and memory, about 4x the hourly price) and anything else to none. Empty disables it.
+    required: false
+    default: 'auto'
   server_wait:
     description: >-
       Wait up to 'server_wait' retries (10 sec each) for the Hetzner Cloud Server to start (default: 30 = 5 min).
@@ -173,6 +178,7 @@ runs:
         INPUT_RUNNER_WAIT: ${{ inputs.runner_wait }}
         INPUT_SERVER_ID: ${{ inputs.server_id }}
         INPUT_SERVER_TYPE: ${{ inputs.server_type }}
+        INPUT_SERVER_TYPE_FALLBACK: ${{ inputs.server_type_fallback }}
         INPUT_SERVER_WAIT: ${{ inputs.server_wait }}
         INPUT_SSH_KEY: ${{ inputs.ssh_key }}
         INPUT_VOLUME: ${{ inputs.volume }}

@@ -157,7 +157,7 @@ jobs:
 | `hcloud_token`      | ✓ (always) | Hetzner Cloud API token with 'Read & Write' permissions assigned. |  |
 | `image`             |   | Name or ID (integer) of the Image the Server is created from. | `ubuntu-24.04` (Ubuntu 24.04) |
 | `location`          |   | Name of Location to create Server in. | `nbg1` (Nürnberg 1) |
-| `location_fallback` |   | Comma-separated locations to move to when the requested one answers `resource_unavailable` (out of capacity), in order, wrapping round within `create_wait`. `resource_limit_exceeded` (account limit) never moves; no move when `network`, `primary_ipv4`, `primary_ipv6` or `volume` is set. Empty disables it. | `fsn1,nbg1,hel1` |
+| `location_fallback` |   | Comma-separated locations (spaces ignored) to move to when the requested one answers `resource_unavailable` (out of capacity), in order, wrapping round within `create_wait`. `resource_limit_exceeded` (account limit) never moves; no move when `network`, `primary_ipv4`, `primary_ipv6` or `volume` is set. Empty disables it. | `fsn1,nbg1,hel1` |
 | `mode`              | ✓ (always) | Choose either `create` to create a new GitHub Actions Runner or `delete` to delete a previously created one. |  |
 | `name`              | ✓ (mode `delete`, optional for mode `create`) | The name for the server and label for the GitHub Actions Runner (must be unique within the project and conform to hostname rules: `^[a-zA-Z0-9_-]{1,64}`). | `gh-runner-[RANDOM-INT]` |
 | `network`           |   | Network ID (integer) which should be attached to the Server private network interface at the creation time. | `null` |
@@ -169,6 +169,7 @@ jobs:
 | `runner_wait`       |   | Wait up to `runner_wait` retries (10 sec each) for runner registration. | `60` (10 min) |
 | `server_id`         | ✓ (mode `stop`) | ID (integer) of Hetzner Cloud Server to delete. | |
 | `server_type`       |   | Name of the Server type this Server should be created with. | `cx23` (Intel x86, 2 vCPU, 4GB RAM, 40GB SSD) |
+| `server_type_fallback` |   | Server type to create instead when `server_type` is out of capacity (`resource_unavailable`) in every `location_fallback` location; the rotation walks the same locations with it, then wraps back. `auto` maps `cx33`/`cx43`/`cx53` to `cpx32`/`cpx42`/`cpx62` (same cores and memory, about 4× the hourly price), anything else to none. Empty disables it. | `auto` |
 | `server_wait`       |   | Wait up to `server_wait` retries (10 sec each) for the Hetzner Cloud Server to start. | `30` (5 min) |
 | `ssh_key`           |   | SSH key ID (integer) which should be injected into the Server at creation time. | `null` |
 | `volume`            |   | Specify a Volume ID (integer) to attach and mount to the Server during creation. The volume will be automatically mounted at `/mnt/HC_Volume_[VOLUME-ID]`. The volume must be in the same location as the Server. More details in [Volumes section](#Volumes). | `null` |
