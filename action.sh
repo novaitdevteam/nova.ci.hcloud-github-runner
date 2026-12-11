@@ -529,6 +529,10 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 			break
 		fi
 		echo "Hetzner accepted the server, then its create_server action failed: $(jq -c '.action.error' < action.json)"
+		# Hetzner removed the failed server itself (404 on 2026-12-11); if one ever stays,
+		# the next POST of the same name would fail on uniqueness_error. A 404 is fine.
+		curl -s -o /dev/null -X DELETE -H "Authorization: Bearer ${MY_HETZNER_TOKEN}" \
+			"https://api.hetzner.cloud/v1/servers/$(jq -r '.server.id' < servers.json)" || true
 	else
 		# Workaround for https://status.hetzner.com/incident/aa5ce33b-faa5-4fd0-9782-fde43cd270cf
 		MY_ERROR_CODE=$(jq -r '.error.code // "unknown"' < "servers.json" 2>/dev/null || echo unknown)

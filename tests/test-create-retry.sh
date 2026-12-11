@@ -44,6 +44,7 @@ case "$method $url" in
 			412e) write ''; exit 22 ;;
 			*)    write '{"error":{"code":"invalid_input","message":"bad"}}'; exit 22 ;;
 		esac ;;
+	"DELETE https://api.hetzner.cloud/v1/servers/42") echo deleted >> "$STUB_DIR/deletes"; write '' ;;
 	*api.hetzner.cloud/v1/actions/9)
 		echo get >> "$STUB_DIR/action_gets"
 		read -r st code < "$STUB_DIR/action"
@@ -84,6 +85,9 @@ run_case() {
 	[[ -z "${WANT_TYPES:-}" || "$got_types" == "$WANT_TYPES" ]] || ok=no
 	if [[ "$want_exit" == 0 ]]; then [[ $status -eq 0 ]] || ok=no; else [[ $status -ne 0 ]] || ok=no; fi
 	if [[ "$name" == empty_body_fails_fast_and_says_so ]]; then grep -q 'Attempt 1/360: (empty response) for' "$dir/log" || ok=no; fi
+	# A failed create_server is deleted before the next pair reuses the name.
+	if [[ "$name" == create_action_unavailable_rotates ]]; then [[ $(wc -l < "$dir/deletes" 2>/dev/null) -eq 1 ]] || ok=no; fi
+	if [[ "$name" == create_action_running_is_waited_for ]]; then [[ -s "$dir/deletes" ]] && ok=no; fi
 	# running, then success: the action is polled twice, and nothing is posted again.
 	if [[ "$name" == create_action_running_is_waited_for ]]; then [[ $(wc -l < "$dir/action_gets" 2>/dev/null) -eq 2 ]] || ok=no; fi
 	if [[ "$name" == create_action_other_error_fails_fast ]]; then grep -q 'server_error' "$dir/log" || ok=no; fi
