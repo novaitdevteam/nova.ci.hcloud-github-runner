@@ -170,7 +170,7 @@ jobs:
 | `server_id`         | ✓ (mode `stop`) | ID (integer) of Hetzner Cloud Server to delete. | |
 | `server_type`       |   | Name of the Server type this Server should be created with. | `cx23` (Intel x86, 2 vCPU, 4GB RAM, 40GB SSD) |
 | `server_type_fallback` |   | Server type to create instead when `server_type` is out of capacity (`resource_unavailable`) in every `location_fallback` location; the rotation walks the same locations with it, then wraps back. `auto` maps `cx33`/`cx43`/`cx53` to `cpx32`/`cpx42`/`cpx62` (same cores and memory, about 4× the hourly price), anything else to none. Empty disables it. | `auto` |
-| `server_wait`       |   | Wait up to `server_wait` retries (10 sec each) for the Hetzner Cloud Server to start. | `30` (5 min) |
+| `server_wait`       |   | Wait up to `server_wait` retries (10 sec each) for Hetzner's `create_server` action to finish (still running then: fail), then up to as many for the server to start. | `30` (5 min) |
 | `ssh_key`           |   | SSH key ID (integer) which should be injected into the Server at creation time. | `null` |
 | `volume`            |   | Specify a Volume ID (integer) to attach and mount to the Server during creation. The volume will be automatically mounted at `/mnt/HC_Volume_[VOLUME-ID]`. The volume must be in the same location as the Server. More details in [Volumes section](#Volumes). | `null` |
 

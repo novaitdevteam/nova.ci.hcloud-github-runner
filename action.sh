@@ -185,9 +185,9 @@ function next_location() {
 
 # Hetzner can accept the POST and fail its create_server action afterwards (no capacity
 # after all: cx33 in nbg1, 2026-12-11). The server then vanishes, and waiting for it to
-# run only burns MY_SERVER_WAIT. Print the action's error code; nothing on success, when
-# the answer names no action, or when the action is still running after MY_SERVER_WAIT
-# polls (the server wait below then decides).
+# run only burns MY_SERVER_WAIT. Print the action's error code, or still_running when it
+# has not finished after MY_SERVER_WAIT polls (that budget is spent, so no second server
+# wait); nothing on success or when the answer names no action.
 function create_action_error() {
 	local id status i
 	id=$(jq -r '.action.id // empty' < servers.json 2>/dev/null)
@@ -200,6 +200,7 @@ function create_action_error() {
 		if [[ "$status" == error ]]; then jq -r '.action.error.code // "unknown"' < action.json; return 0; fi
 		sleep "$WAIT_SEC"
 	done
+	echo still_running
 }
 
 # Specify here which mode you want to use (default: create):
@@ -528,7 +529,7 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 			echo "Server created successfully."
 			break
 		fi
-		echo "Hetzner accepted the server, then its create_server action failed: $(jq -c '.action.error' < action.json)"
+		echo "Hetzner accepted the server, then its create_server action ended in $MY_ERROR_CODE: $(jq -c '.action.error' < action.json)"
 		# Hetzner removed the failed server itself (404 on 2026-12-11); if one ever stays,
 		# the next POST of the same name would fail on uniqueness_error. A 404 is fine.
 		curl -s -o /dev/null -X DELETE -H "Authorization: Bearer ${MY_HETZNER_TOKEN}" \

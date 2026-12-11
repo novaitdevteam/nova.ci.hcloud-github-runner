@@ -114,7 +114,7 @@ inputs:
     default: 'auto'
   server_wait:
     description: >-
-      Wait up to 'server_wait' retries (10 sec each) for the Hetzner Cloud Server to start (default: 30 = 5 min).
+      Wait up to 'server_wait' retries (10 sec each) for Hetzner's create_server action to finish (still running then: fail), then up to as many for the server to start (default: 30 = 5 min).
     required: false
     default: '30'
   ssh_key:
